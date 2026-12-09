@@ -7,6 +7,7 @@ import { TagPill } from "./RecordTable";
 import { TypeBadge } from "./PersonAutocomplete";
 import { DBtn } from "./ui";
 import { AnalysisView } from "../booth/AnalysisView";
+import { BoothAnalysisPage, DIRECT_BOOTH_ID } from "../booth/BoothAnalysisPage";
 import { computeAnalysis, parseAnalysis } from "../booth/fna";
 import { LinkActions, LinkStatus, useNow } from "./applications/LinkActions";
 import { ApplicationEditor, ROW_FIELDS, type ApplicationRow } from "./screens/ApplicationsScreen";
@@ -34,6 +35,8 @@ export function PersonPanel({
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   const [editing, setEditing] = useState<ApplicationRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const [analysing, setAnalysing] = useState(false);
+  const [showNotes, setShowNotes] = useState(false);
   const now = useNow();
 
   // Booth analyses and questionnaires aren't part of db, so they're
@@ -56,10 +59,10 @@ export function PersonPanel({
 
   // Esc closes the panel (but not while a questionnaire is open on top).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !editing) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && !editing && !analysing) onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editing, onClose]);
+  }, [editing, analysing, onClose]);
 
   const patchApp = (id: string, patch: Partial<ApplicationRow>) =>
     setApps(list => list?.map(a => (a.id === id ? { ...a, ...patch } : a)) ?? list);
@@ -84,7 +87,7 @@ export function PersonPanel({
   const followUps = db.followUps.filter(f => f.prospectId === person.id).sort((a, b) => (b.dueDate || "").localeCompare(a.dueDate || ""));
   const sales = income.sales.filter(s => s.clientId === person.id).sort((a, b) => b.date.localeCompare(a.date));
   const purchases = db.purchases.filter(p => p.clientId === person.id);
-  const boothName = (id: string) => db.booths.find(b => b.id === id)?.name || "Booth";
+  const boothName = (id: string) => (id === DIRECT_BOOTH_ID ? "Done in the dashboard" : db.booths.find(b => b.id === id)?.name || "Booth");
 
   return (
     <div className="fixed inset-0 z-[90] flex justify-end bg-[#10161c]/35 backdrop-blur-[2px]" onClick={onClose}>
@@ -145,8 +148,11 @@ export function PersonPanel({
           </Box>
 
           {/* Booth analyses */}
-          <Box title="Financial needs analysis">
-            {booth === null ? <Muted>Loading…</Muted> : booth.length === 0 ? <Muted>No booth analysis.</Muted> : (
+          <Box
+            title="Financial needs analysis"
+            right={<DBtn variant={booth?.length ? "secondary" : "primary"} onClick={() => setAnalysing(true)} disabled={booth === null}>{booth?.length ? "+ New analysis" : "Start analysis"}</DBtn>}
+          >
+            {booth === null ? <Muted>Loading…</Muted> : booth.length === 0 ? <Muted>No analysis yet. Start one here, or it appears when {person.name.split(" ")[0]} fills one in at a booth.</Muted> : (
               <div className="flex flex-col gap-2">
                 {booth.map(e => {
                   const open = openEntry === e.id;
@@ -204,12 +210,27 @@ export function PersonPanel({
                 )}
               </Box>
             )}
-            <Box title="Notes">
-              <p className="text-[13px] text-[#344054] whitespace-pre-wrap leading-relaxed">{person.notes || "No notes yet."}</p>
+            <Box
+              title="Notes"
+              right={person.notes ? <DBtn variant="secondary" onClick={() => setShowNotes(v => !v)}>{showNotes ? "Hide notes" : "Show notes"}</DBtn> : undefined}
+            >
+              {!person.notes ? <Muted>No notes yet.</Muted>
+                : showNotes ? <p className="text-[13px] text-[#344054] whitespace-pre-wrap leading-relaxed">{person.notes}</p>
+                : <Muted>Hidden — click Show notes to see them.</Muted>}
             </Box>
           </div>
         </div>
       </div>
+
+      {/* A new financial needs analysis for this person, on top of the panel. */}
+      {analysing && (
+        <div data-fna-scroll className="fixed inset-0 z-[95] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <BoothAnalysisPage
+            person={{ id: person.id, name: person.name, email: person.email || "", phone: person.phone || "" }}
+            onClose={() => { setAnalysing(false); load(); }}
+          />
+        </div>
+      )}
 
       {/* The full questionnaire, opened on top of the panel. */}
       {editing && (

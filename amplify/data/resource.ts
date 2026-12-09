@@ -43,12 +43,12 @@ const schema = a.schema({
     completedAt: a.string(),
   }).authorization(allow => [allow.authenticated()]),
 
-  // One financial needs analysis filled in at a booth. Only the public-rsvp
-  // function creates these (saveBoothAnalysis below). The dashboard reads
-  // and deletes them, and updates one only to move it to another person
-  // when duplicates are merged. `analysis`
-  // is the JSON of src/app/booth/fna.ts's Analysis, rebuilt field by field
-  // by the function before it is stored.
+  // One financial needs analysis. Made at a booth through the public-rsvp
+  // function (saveBoothAnalysis below), or by the signed-in dashboard from
+  // a person's page (boothId "direct", linked to that person). The
+  // dashboard also moves entries between people when duplicates merge.
+  // `analysis` is the JSON of src/app/booth/fna.ts's Analysis (rebuilt
+  // field by field by the function when it comes from a booth).
   BoothEntry: a.model({
     boothId: a.string().required(),
     prospectId: a.string(),
@@ -57,7 +57,7 @@ const schema = a.schema({
     phone: a.string(),
     analysis: a.string(),
     savedAt: a.string(),
-  }).authorization(allow => [allow.authenticated().to(['read', 'update', 'delete'])]),
+  }).authorization(allow => [allow.authenticated().to(['create', 'read', 'update', 'delete'])]),
 
   // No model is reachable with the public API key. The public
   // event-registration page (src/app/dashboard/EventRsvpPage.tsx) goes

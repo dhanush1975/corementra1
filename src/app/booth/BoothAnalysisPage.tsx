@@ -57,11 +57,30 @@ function loadState(boothId: string): PageState {
 
 const STEPS: [string, string][] = [["01", "Responsibility"], ["02", "Income Ratio"], ["03", "Questions"]];
 
-export function BoothAnalysisPage() {
-  const { boothId = "" } = useParams<{ boothId: string }>();
-  const [load, setLoad] = useState<LoadStatus>("loading");
-  const [boothName, setBoothName] = useState("");
-  const [s, setS] = useState<PageState>(() => loadState(boothId));
+// The analysis done from the dashboard (a person's page) rather than at a
+// booth. Its entries are saved straight to BoothEntry by the signed-in
+// dashboard, linked to the person, under this booth id.
+export const DIRECT_BOOTH_ID = "direct";
+
+export interface AnalysisPerson { id: string; name: string; email: string; phone: string }
+
+export function BoothAnalysisPage({ person, onClose }: {
+  // Set when opened from a person's page in the dashboard: the details are
+  // already known, so it starts at step 1 and saves to that person.
+  person?: AnalysisPerson;
+  onClose?: () => void;
+} = {}) {
+  const params = useParams<{ boothId: string }>();
+  const boothId = person ? `${DIRECT_BOOTH_ID}-${person.id}` : params.boothId ?? "";
+  const [load, setLoad] = useState<LoadStatus>(person ? "ready" : "loading");
+  const [boothName, setBoothName] = useState(person ? "Dashboard" : "");
+  const [s, setS] = useState<PageState>(() => {
+    if (!person) return loadState(boothId);
+    // An unfinished analysis for this person is picked up again.
+    const saved = loadState(boothId);
+    const client = { name: person.name, email: person.email, phone: person.phone };
+    return saved.step > 0 ? { ...saved, client } : { ...freshState(), client, step: 1 };
+  });
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -76,6 +95,7 @@ export function BoothAnalysisPage() {
   stateRef.current = s;
 
   useEffect(() => {
+    if (person) return;
     if (!boothId) { setLoad("notFound"); return; }
     client.queries.getPublicBooth({ id: boothId }, { authMode: "apiKey" })
       .then(res => {
@@ -96,11 +116,40 @@ export function BoothAnalysisPage() {
     try { localStorage.setItem(storageKey(boothId), JSON.stringify(s)); } catch { /* storage unavailable */ }
   }, [boothId, s]);
 
+  // Dashboard mode: the signed-in agent saves the entry directly.
+  const savePerson = async (cur: PageState, analysis: string): Promise<string> => {
+    const savedAt = new Date().toISOString();
+    if (cur.entryId) {
+      const res = await client.models.BoothEntry.update({ id: cur.entryId, analysis, savedAt });
+      if (!res.errors?.length && res.data) return cur.entryId;
+    }
+    const res = await client.models.BoothEntry.create({
+      boothId: DIRECT_BOOTH_ID, prospectId: person!.id, name: person!.name, email: person!.email, phone: person!.phone, analysis, savedAt,
+    });
+    if (res.errors?.length || !res.data) throw new Error(res.errors?.[0]?.message || "Not saved");
+    return res.data.id;
+  };
+
   const save = async (): Promise<boolean> => {
     const cur = stateRef.current;
     const analysis = JSON.stringify(cur.a);
     setSaving(true);
     setSaveError("");
+    if (person) {
+      try {
+        const entryId = await savePerson(cur, analysis);
+        stateRef.current = { ...stateRef.current, entryId };
+        setS(prev => ({ ...prev, entryId, savedAt: new Date().toISOString(), savedJson: analysis }));
+        return true;
+      } catch (err) {
+        console.error("Save failed:", err);
+        failedJsonRef.current = analysis;
+        setSaveError("This analysis couldn't be saved — please try again.");
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    }
     try {
       const send = (entryId: string) => client.mutations.saveBoothAnalysis(
         { boothId, entryId: entryId || undefined, ...cur.client, analysis },
@@ -141,13 +190,16 @@ export function BoothAnalysisPage() {
     return () => window.clearTimeout(t);
   }, [s.step, s.entryId, s.a, s.savedJson, saving]);
 
+  // In the dashboard the page sits in a scrolling overlay, not the window.
+  const scrollUp = () => (document.querySelector("[data-fna-scroll]") ?? window).scrollTo({ top: 0, behavior: "smooth" });
   const setA = (fn: (a: Analysis) => Analysis) => setS(prev => ({ ...prev, a: fn(prev.a) }));
   const go = (step: Step) => {
     setBooking("idle");
     setS(prev => ({ ...prev, step }));
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    scrollUp();
     // Moving between steps is a natural checkpoint, so save on the way.
-    if (stateRef.current.entryId) save();
+    // (In the dashboard the first one creates the entry.)
+    if (stateRef.current.entryId || person) save();
   };
 
   const start = async () => {
@@ -163,7 +215,7 @@ export function BoothAnalysisPage() {
     stateRef.current = { ...stateRef.current, client: c };
     if (await save()) {
       setS(prev => ({ ...prev, step: 1 }));
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollUp();
     }
   };
 
@@ -203,9 +255,12 @@ export function BoothAnalysisPage() {
     setFormError("");
     setSaveError("");
   };
+  // A finished dashboard analysis isn't picked up again next time.
+  const clearStored = () => { try { localStorage.removeItem(storageKey(boothId)); } catch { /* storage unavailable */ } };
+
   // Kiosk mode, as on the event page: back to a blank form for the next guest.
   useEffect(() => {
-    if (s.step !== 5) return;
+    if (s.step !== 5 || person) return;
     const t = window.setTimeout(resetForNext, 8000);
     return () => window.clearTimeout(t);
   }, [s.step]);
@@ -273,8 +328,21 @@ export function BoothAnalysisPage() {
       <style>{"@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');" + STYLES}</style>
       <div className="fna-page">
         <header className="fna-header">
-          <a className="fna-brand" href="/"><img src={logo} alt="CoreMentra" className="fna-logo" /></a>
-          {boothName && <span className="fna-booth">{boothName}</span>}
+          {person
+            ? <span className="fna-brand"><img src={logo} alt="CoreMentra" className="fna-logo" /></span>
+            : <a className="fna-brand" href="/"><img src={logo} alt="CoreMentra" className="fna-logo" /></a>}
+          {boothName && !person && <span className="fna-booth">{boothName}</span>}
+          {person && onClose && (
+            <button
+              type="button"
+              className="fna-btn-secondary"
+              onClick={() => {
+                const started = !!s.entryId || JSON.stringify(s.a) !== JSON.stringify(emptyAnalysis());
+                if (started && JSON.stringify(s.a) !== s.savedJson && !window.confirm("Close without saving your latest changes? They'll still be here next time you open this analysis.")) return;
+                onClose();
+              }}
+            >✕ Close</button>
+          )}
         </header>
 
         <main className="fna-main">
@@ -298,7 +366,7 @@ export function BoothAnalysisPage() {
                 <div className="fna-meta">
                   {s.step > 0 && s.step < 5 && <span>{s.client.name} · {s.client.phone}</span>}
                   {s.step > 0 && s.step < 5 && <span>{savedLabel}</span>}
-                  <button type="button" className="fna-link" onClick={newClient}>New client</button>
+                  {!person && <button type="button" className="fna-link" onClick={newClient}>New client</button>}
                 </div>
               </header>
 
@@ -455,6 +523,7 @@ export function BoothAnalysisPage() {
                   {saveErrorLine}
                   <div className="fna-actions">
                     <button type="button" className="fna-btn-secondary" onClick={() => go(2)}>← Back</button>
+                    {person && onClose && <button type="button" className="fna-btn-secondary" onClick={async () => { if (await save()) { clearStored(); onClose(); } }} disabled={saving}>Save &amp; finish</button>}
                     <button type="button" className="fna-btn-primary" onClick={() => go(4)}>Book a meeting →</button>
                   </div>
                   <p className="fna-soft" style={{ textAlign: "center" }}>Let's look at options to solve your problem.</p>
@@ -491,8 +560,14 @@ export function BoothAnalysisPage() {
                   </span>
                   <h2>Thank you, {s.client.name.split(" ")[0] || "there"}!</h2>
                   <p className="fna-soft">Your meeting is booked and your analysis is saved. You'll get a confirmation email with the details.</p>
-                  <button type="button" className="fna-btn-secondary" onClick={resetForNext}>New client</button>
-                  <span className="fna-muted fna-small">Resetting for the next guest…</span>
+                  {person && onClose ? (
+                    <button type="button" className="fna-btn-secondary" onClick={() => { clearStored(); onClose(); }}>Done</button>
+                  ) : (
+                    <>
+                      <button type="button" className="fna-btn-secondary" onClick={resetForNext}>New client</button>
+                      <span className="fna-muted fna-small">Resetting for the next guest…</span>
+                    </>
+                  )}
                 </section>
               )}
             </>
