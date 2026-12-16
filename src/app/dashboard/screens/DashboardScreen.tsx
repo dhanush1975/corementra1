@@ -9,16 +9,6 @@ export function DashboardScreen({ db, income, goFollowUps }: { db: Db; income: I
   const totalCommission = income.sales.reduce((n, s) => n + saleWriting(s).writing, 0);
   const overdueCount = openFu.filter(f => dayDiff(f.dueDate) < 0).length;
 
-  const contactedPlus = db.prospects.filter(p => ["CALLED", "CONTACTED", "APPOINTMENT", "IN PROCESS", "CONVERTED"].includes(p.stage)).length;
-  const apptPlus = db.prospects.filter(p => ["APPOINTMENT", "IN PROCESS", "CONVERTED"].includes(p.stage)).length;
-  const funnel = [
-    { label: "Prospects", count: db.prospects.length, rate: "—" },
-    { label: "Contacted+", count: contactedPlus, rate: pct(contactedPlus, db.prospects.length) },
-    { label: "Appointments", count: apptPlus, rate: pct(apptPlus, db.prospects.length) },
-    { label: "Converted", count: conv.length, rate: pct(conv.length, db.prospects.length) },
-  ];
-  const maxFunnel = Math.max(...funnel.map(f => f.count), 1);
-
   const due = openFu
     .slice()
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
@@ -59,23 +49,7 @@ export function DashboardScreen({ db, income, goFollowUps }: { db: Db; income: I
         <KpiCard label="Agents" value={String(db.agents.length)} note="in the organization" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-4">
-        <DCard className="p-5">
-          <h4 className="text-base font-bold mb-4">Prospect funnel</h4>
-          <div className="flex flex-col gap-3">
-            {funnel.map(f => (
-              <div key={f.label} className="flex items-center gap-3">
-                <span className="w-24 shrink-0 text-[13px] text-[#344054]">{f.label}</span>
-                <div className="flex-1 h-2.5 rounded-full bg-[#f0f2f5] overflow-hidden">
-                  <div className="h-full rounded-full bg-[#0070f3]" style={{ width: Math.max(2, (f.count / maxFunnel) * 100) + "%" }} />
-                </div>
-                <span className="w-10 shrink-0 text-right text-sm font-bold">{f.count}</span>
-                <span className="w-11 shrink-0 text-right text-xs text-[#667085]">{f.rate}</span>
-              </div>
-            ))}
-          </div>
-        </DCard>
-
+      <div className="grid grid-cols-1 gap-4">
         <DCard className="p-5 flex flex-col">
           <h4 className="text-base font-bold mb-3">Due &amp; overdue</h4>
           <div className="flex flex-col gap-2 flex-1">
