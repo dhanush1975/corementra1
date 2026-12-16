@@ -1,9 +1,10 @@
 import { absorbClients } from "./people";
 import type { Agent, LegacyClient, Db, EventRecord, Feedback, FollowUp, IncomeData, PartnerIncome, Product, Prospect, Purchase, Sale, Stage } from "./types";
 
-export const STAGES: Stage[] = ["NEW", "CONTACTED", "APPOINTMENT", "IN PROCESS", "CONVERTED", "NOT INTERESTED"];
+export const STAGES: Stage[] = ["NEW", "CALLED", "CONTACTED", "APPOINTMENT", "IN PROCESS", "CONVERTED", "NOT INTERESTED"];
 export const STAGE_TITLES: Record<Stage, string> = {
   NEW: "New",
+  CALLED: "Called",
   CONTACTED: "Contacted",
   APPOINTMENT: "Appointment",
   "IN PROCESS": "In progress",
@@ -11,7 +12,7 @@ export const STAGE_TITLES: Record<Stage, string> = {
   "NOT INTERESTED": "Not interested",
 };
 export const NEEDS = ["Not captured yet", "Professional Business Opportunity", "Will and Trust Planning", "High Net Worth Estate Planning", "Tax Free Legacy Transfer", "Tax Free Retirement Planning", "401K Rollover", "Protect IRA/401K From Market Risk", "Kids College Savings Plan", "Term & Cash Value Life Insurance", "Guaranteed Lifetime Income Annuity", "Long Term Care & Living Benefits"];
-export const SOURCES = ["Not captured yet", "Event / Workshop", "Friend / Relative", "Met in person", "Business Associate", "Booth", "Referral", "Phone / inbound call", "Social media"];
+export const SOURCES = ["Not captured yet", "Event / Workshop", "Friend / Relative", "Met in person", "Business Associate", "Booth", "Referral", "Phone / inbound call", "Social media", "Uploaded list"];
 export const AGENT_NAMES = ["Marcus Reyes", "Dana Whitfield", "Priya Shah"];
 export const REGIONS = ["North", "South", "East", "West", "Central"];
 export const KINDS = ["Not decided yet", "Prospect", "Client"] as const;
@@ -177,13 +178,13 @@ export function seed(): Db {
   const { people, idMap } = absorbClients(pr, cl);
   const to = (id: string) => idMap[id] ?? id;
   return {
-    events: ev, booths: [], prospects: people, followUps: fu, agents: ag,
+    events: ev, booths: [], prospects: people, uploads: [], followUps: fu, agents: ag,
     purchases: pu.map(x => ({ ...x, clientId: to(x.clientId) })),
     feedback: fb.map(x => ({ ...x, clientId: to(x.clientId) })),
   };
 }
 
-export const EMPTY_DB: Db = { events: [], booths: [], prospects: [], purchases: [], followUps: [], feedback: [], agents: [] };
+export const EMPTY_DB: Db = { events: [], booths: [], prospects: [], uploads: [], purchases: [], followUps: [], feedback: [], agents: [] };
 
 const DB_KEY = "crm.model.v1";
 

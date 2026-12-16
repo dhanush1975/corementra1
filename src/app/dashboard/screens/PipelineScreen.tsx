@@ -6,21 +6,34 @@ import { DateTimePicker } from "../DateTimePicker";
 import { RecordModal } from "../RecordModal";
 import { RecordTable, TagPill, type ColumnDef } from "../RecordTable";
 import { BoardCardHeader, BoardHint, BoardToggle, CardRow, KanbanBoard, type BoardColumn } from "../Board";
-import { DBtn, DInput } from "../ui";
+import { DBtn, DInput, DSelect } from "../ui";
 import { PersonPanel } from "../PersonPanel";
 import { DuplicatesModal, mergeEverywhere, useDuplicateCount } from "../DuplicatesModal";
-import { duplicateMessage, findDuplicate, mergePerson, normalizeForSave } from "../people";
+import { duplicateMessage, findDuplicate, mergePerson, normalizeForSave, personMatches } from "../people";
 import type { Db, FollowUp, IncomeData, Prospect, Stage } from "../types";
 
 const FOLLOWUP_TYPES: FollowUp["type"][] = ["Call", "Email", "Appointment", "Task"];
 
 const DOTS: Record<Stage, string> = {
   NEW: "#3f7fe0",
+  CALLED: "#0e9fb5",
   CONTACTED: "#8b5cf0",
   APPOINTMENT: "#e8a33d",
   "IN PROCESS": "#2f8f68",
   CONVERTED: "#14683f",
   "NOT INTERESTED": "#b4443a",
+};
+
+// Order of the cards in every column (and the table's starting order).
+// Someone added in this session has no createdAt yet: they count as newest.
+const added = (p: Prospect) => p.createdAt || "9999";
+type SortKey = "newest" | "oldest" | "az" | "za" | "contact";
+const SORTS: Record<SortKey, { label: string; cmp: (a: Prospect, b: Prospect) => number }> = {
+  newest: { label: "Newest added first", cmp: (a, b) => added(b).localeCompare(added(a)) },
+  oldest: { label: "Oldest added first", cmp: (a, b) => added(a).localeCompare(added(b)) },
+  az: { label: "Name A–Z", cmp: (a, b) => a.name.localeCompare(b.name) },
+  za: { label: "Name Z–A", cmp: (a, b) => b.name.localeCompare(a.name) },
+  contact: { label: "Last contacted first", cmp: (a, b) => (b.lastContact || "").localeCompare(a.lastContact || "") },
 };
 
 const COLUMNS: BoardColumn<Stage>[] = STAGES.map(s => ({ key: s, label: STAGE_TITLES[s], dot: DOTS[s] }));
@@ -42,6 +55,7 @@ export function PipelineScreen({
   const dupeCount = useDuplicateCount(db);
   const [view, setView] = useState<"board" | "table">("board");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<SortKey>("newest");
   const [modal, setModal] = useState<Prospect | null>(null);
   const [selected, setSelected] = useState<Prospect | null>(null);
   const [fuType, setFuType] = useState<Record<string, FollowUp["type"]>>({});
@@ -49,7 +63,8 @@ export function PipelineScreen({
   const undoTimer = useRef<number | null>(null);
 
   const q = query.trim().toLowerCase();
-  const visible = db.prospects.filter(p => !q || (p.name + p.need + p.source + p.agent).toLowerCase().includes(q));
+  // Name, phone (any format), email, need, source or agent.
+  const visible = db.prospects.filter(p => personMatches(p, q)).sort(SORTS[sort].cmp);
 
   const columns: ColumnDef<Prospect>[] = [
     { key: "name", label: "Name", render: r => <span className="font-medium">{r.name}</span>, sortValue: r => r.name },
@@ -144,10 +159,12 @@ export function PipelineScreen({
 
   const hasOpenFollowUp = (p: Prospect) => db.followUps.some(f => f.prospectId === p.id && f.status === "Open");
   const boardRows = useMemo(
-    () => visible.filter(p => (!isTerminal(p.stage) || isFresh(p.completedAt)) && !hasOpenFollowUp(p)),
+    // While searching, every match shows — including people normally off
+    // the board (open follow-up, or closed more than a day ago).
+    () => (q ? visible : visible.filter(p => (!isTerminal(p.stage) || isFresh(p.completedAt)) && !hasOpenFollowUp(p))),
     [visible, db.followUps],
   );
-  const closedHiddenCount = visible.filter(p => isTerminal(p.stage) && !isFresh(p.completedAt)).length;
+  const closedHiddenCount = q ? 0 : visible.filter(p => isTerminal(p.stage) && !isFresh(p.completedAt)).length;
   const followUpHiddenCount = visible.length - boardRows.length - closedHiddenCount;
 
   return (
@@ -159,14 +176,22 @@ export function PipelineScreen({
           <p className="text-sm text-[#667085] mt-1">New to Converted, on the stages from your workflow.</p>
         </div>
         <div className="flex items-center gap-2">
-          <DInput placeholder="Search prospects..." value={query} onChange={e => setQuery(e.target.value)} className="w-56" />
+          <DInput placeholder="Search name or phone…" value={query} onChange={e => setQuery(e.target.value)} className="w-56" />
           {dupeCount > 0 && <DBtn variant="secondary" onClick={() => setShowDupes(true)}>Duplicates ({dupeCount})</DBtn>}
           <DBtn onClick={() => setModal(blankRecord("prospects"))}>+ New prospect</DBtn>
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <BoardToggle view={view} onChange={setView} />
+        <div className="flex items-center gap-3 flex-wrap">
+          <BoardToggle view={view} onChange={setView} />
+          <label className="flex items-center gap-2 text-[13px] text-[#667085]">
+            Sort
+            <DSelect value={sort} onChange={e => setSort(e.target.value as SortKey)} className="h-9 w-auto">
+              {(Object.keys(SORTS) as SortKey[]).map(k => <option key={k} value={k}>{SORTS[k].label}</option>)}
+            </DSelect>
+          </label>
+        </div>
         {view === "board" && <BoardHint />}
       </div>
 
@@ -178,7 +203,7 @@ export function PipelineScreen({
       )}
       {view === "board" && followUpHiddenCount > 0 && (
         <p className="text-xs text-[#98a2b3] -mt-2">
-          {followUpHiddenCount} moved to Follow-Ups — see them there or on the Calendar.
+          {followUpHiddenCount} with an open follow-up {followUpHiddenCount === 1 ? "isn't" : "aren't"} shown here — see them in Follow-Ups or the Calendar, or search their name or phone.
         </p>
       )}
 
@@ -208,7 +233,7 @@ export function PipelineScreen({
                   subtitle={d === 0 ? "today" : d < 0 ? Math.abs(d) + "d ago" : "in " + d + "d"}
                   onDelete={() => del(p)}
                 />
-                {(eventName || p.source) && <CardRow icon={<MapPin size={14} />}>{[eventName, p.source].filter(Boolean).join(" · ")}</CardRow>}
+                {(eventName || p.sourceDetail || p.source) && <CardRow icon={<MapPin size={14} />}>{[eventName, p.sourceDetail, p.source].filter(Boolean).join(" · ")}</CardRow>}
                 {p.need && <CardRow icon={<TrendingUp size={14} />}>Interested in {p.need}</CardRow>}
                 {fus.length > 0 && <CardRow icon={<Clock size={14} />}>{fus.length} scheduled, {done > 0 ? done + " done" : "none done yet"}</CardRow>}
                 {p.email && <CardRow icon={<Mail size={14} />}>{p.email}</CardRow>}
@@ -240,8 +265,8 @@ export function PipelineScreen({
         >
           <div className="text-xs font-semibold mb-1">Stage · {STAGE_TITLES[selected.stage]}</div>
           {selected.stage !== "CONVERTED" && (
-            <DBtn onClick={() => { const idx = STAGES.indexOf(selected.stage); const next = STAGES[Math.min(idx + 1, 4)]; moveStage(selected, next); setSelected({ ...selected, stage: next }); }}>
-              Advance to {STAGE_TITLES[STAGES[Math.min(STAGES.indexOf(selected.stage) + 1, 4)]]}
+            <DBtn onClick={() => { const idx = STAGES.indexOf(selected.stage); const next = STAGES[Math.min(idx + 1, STAGES.indexOf("CONVERTED"))]; moveStage(selected, next); setSelected({ ...selected, stage: next }); }}>
+              Advance to {STAGE_TITLES[STAGES[Math.min(STAGES.indexOf(selected.stage) + 1, STAGES.indexOf("CONVERTED"))]]}
             </DBtn>
           )}
           <div className="flex flex-col gap-1.5 py-1">
@@ -268,7 +293,18 @@ export function PipelineScreen({
 
       {showDupes && <DuplicatesModal db={db} commit={commit} income={income} setIncome={setIncome} onClose={() => setShowDupes(false)} />}
 
-      {modal && <RecordModal entityKey="prospects" record={modal} db={db} agents={db.agents} onSave={save} onDelete={() => del(modal)} onClose={() => setModal(null)} />}
+      {modal && (
+        <RecordModal
+          entityKey="prospects"
+          record={modal}
+          db={db}
+          agents={db.agents}
+          onSave={save}
+          onDelete={() => del(modal)}
+          onClose={() => setModal(null)}
+          onOpenExisting={p => { setModal(null); setSelected(p); }}
+        />
+      )}
 
       {undo && (
         <div className="fixed bottom-6 right-6 z-[110] flex items-center gap-3 bg-[#0a0a0a] text-white text-[13px] rounded-xl pl-4 pr-3 py-3 shadow-2xl">

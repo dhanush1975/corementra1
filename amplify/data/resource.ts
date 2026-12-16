@@ -94,6 +94,22 @@ const schema = a.schema({
     address: a.string(),
     // Events registered for after the first one (eventId).
     eventIds: a.string().array(),
+    // Where they came from, in words: the booth's name, or the description
+    // typed when a list was uploaded. Shown on their Pipeline card.
+    sourceDetail: a.string(),
+    // The spreadsheet upload this person came from (UploadBatch id), so an
+    // upload made by mistake can be undone from the Upload screen.
+    uploadId: a.string(),
+  }).authorization(allow => [allow.authenticated()]),
+
+  // One spreadsheet upload on the Upload screen: its history entry.
+  UploadBatch: a.model({
+    fileName: a.string().required(),
+    description: a.string(),
+    count: a.integer(),
+    uploadedAt: a.string(),
+    // Set when its people were removed again ("undo upload").
+    removedAt: a.string(),
   }).authorization(allow => [allow.authenticated()]),
 
   // LEGACY: clients used to be a separate list. The dashboard moves these

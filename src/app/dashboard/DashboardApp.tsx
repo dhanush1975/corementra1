@@ -16,6 +16,7 @@ import { FollowUpsScreen } from "./screens/FollowUpsScreen";
 import { CalendarScreen } from "./screens/CalendarScreen";
 import { ClientsScreen } from "./screens/ClientsScreen";
 import { ApplicationsScreen } from "./screens/ApplicationsScreen";
+import { UploadScreen } from "./screens/UploadScreen";
 import { ProductsScreen } from "./screens/ProductsScreen";
 import { IncomeScreen } from "./screens/IncomeScreen";
 import { AgentsScreen } from "./screens/AgentsScreen";
@@ -28,6 +29,7 @@ const NAV: { id: ScreenId; label: string; icon: string }[] = [
   { id: "events", label: "Events", icon: "M4 6h16v14H4zM8 3v4M16 3v4M4 11h16" },
   { id: "booth", label: "Booth", icon: "M3 9l1.5-5h15L21 9M3 9h18M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M5 12v8h14v-8M10 20v-5h4v5" },
   { id: "pipeline", label: "Pipeline", icon: "M4 6h16M7 12h10M10 18h4" },
+  { id: "upload", label: "Upload", icon: "M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" },
   { id: "followUps", label: "Follow-Ups", icon: "M20 12a8 8 0 1 1-4.4-7.1M9 12l2.6 2.6L20 6" },
   { id: "calendar", label: "Calendar", icon: "M7 3v4M17 3v4M4 9h16M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" },
   { id: "clients", label: "Clients", icon: "M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M12 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7M17 13.5a4.5 4.5 0 0 1 4 4.5v1" },
@@ -61,22 +63,29 @@ export function DashboardApp() {
   useEffect(() => {
     if (dbLoading) return;
     (async () => {
+      // Each loads on its own; a failure is reported, never mistaken for an
+      // empty table (which, for products, would re-seed the catalog).
+      const failed: string[] = [];
+      const safe = <T,>(label: string, p: Promise<T>, fallback: T) =>
+        p.catch(err => { console.error(`Loading ${label} failed:`, err); failed.push(label); return fallback; });
       const [productsRaw, salesRaw, partnerRaw, settingsRes] = await Promise.all([
-        listAll<Product>(client.models.Product as any),
-        listAll<Sale>(client.models.Sale as any),
-        listAll<PartnerIncome>(client.models.PartnerIncome as any),
-        client.models.Settings.get({ id: SETTINGS_ID }),
+        safe("products", listAll<Product>(client.models.Product as any), null),
+        safe("sales", listAll<Sale>(client.models.Sale as any), [] as Sale[]),
+        safe("partner income", listAll<PartnerIncome>(client.models.PartnerIncome as any), [] as PartnerIncome[]),
+        safe("settings", client.models.Settings.get({ id: SETTINGS_ID }), { data: null } as any),
       ]);
       // Products are real catalog data (loaded from the CSV import), so an
       // empty table really does mean "never seeded" — fall back and persist.
       // Income (Sales/Partner) has no such real baseline: an empty table
       // means the user genuinely wants it empty (e.g. after a reset), so it
       // must NOT be auto-repopulated with sample numbers on every load.
-      const seededProducts = productsRaw.length ? productsRaw : PROD_SEED;
-      if (!productsRaw.length) diffAndSync(client.models.Product as any, [], seededProducts);
+      // A failed products load shows the built-in list but writes nothing.
+      const seededProducts = productsRaw?.length ? productsRaw : PROD_SEED;
+      if (productsRaw && !productsRaw.length) diffAndSync(client.models.Product as any, [], seededProducts);
+      if (failed.length) console.warn("Some data couldn't be loaded:", failed.join(", "));
 
       const seededIncome: IncomeData = {
-        levels: settingsRes.data?.levels?.filter((n): n is number => n != null) ?? [10, 5, 3],
+        levels: settingsRes.data?.levels?.filter((n: number | null): n is number => n != null) ?? [10, 5, 3],
         sales: salesRaw,
         partner: partnerRaw,
       };
@@ -234,6 +243,7 @@ export function DashboardApp() {
           {screen === "followUps" && <FollowUpsScreen db={db} commit={commit} />}
           {screen === "calendar" && <CalendarScreen db={db} commit={commit} />}
           {screen === "clients" && <ClientsScreen db={db} income={income} commit={commit} setIncome={updateIncome} onOpenApplication={openApplication} />}
+          {screen === "upload" && <UploadScreen db={db} commit={commit} income={income} />}
           {screen === "applications" && <ApplicationsScreen db={db} commit={commit} openId={openAppId} onOpened={() => setOpenAppId(null)} />}
           {screen === "products" && <ProductsScreen products={products} setProducts={updateProducts} />}
           {screen === "income" && <IncomeScreen db={db} products={products} income={income} setIncome={updateIncome} />}

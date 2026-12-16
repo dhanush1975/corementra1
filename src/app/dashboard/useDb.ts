@@ -8,6 +8,7 @@ const MODELS = {
   events: client.models.Event,
   booths: client.models.Booth,
   prospects: client.models.Prospect,
+  uploads: client.models.UploadBatch,
   purchases: client.models.Purchase,
   followUps: client.models.FollowUp,
   feedback: client.models.Feedback,
@@ -24,9 +25,23 @@ export function useDb() {
   useEffect(() => {
     (async () => {
       const keys = Object.keys(MODELS) as (keyof typeof MODELS)[];
-      const entries = await Promise.all(keys.map(async key => [key, await listAll(MODELS[key] as any)] as const));
-      setDb(Object.fromEntries(entries) as unknown as Db);
+      // Each table loads on its own: one that fails (or doesn't exist in
+      // this backend yet) shows a warning instead of leaving the whole
+      // dashboard stuck on "Loading…".
+      const failed: string[] = [];
+      const entries = await Promise.all(keys.map(async key => {
+        try {
+          if (!MODELS[key]) throw new Error(`${key} is not in this backend`);
+          return [key, await listAll(MODELS[key] as any)] as const;
+        } catch (err) {
+          console.error(`Loading ${key} failed:`, err);
+          failed.push(key);
+          return [key, []] as const;
+        }
+      }));
+      setDb({ ...EMPTY_DB, ...Object.fromEntries(entries) } as Db);
       setLoading(false);
+      if (failed.length) setToast(`Warning: couldn't load ${failed.join(", ")} — reload the page; if it keeps happening, the backend needs updating.`);
     })();
   }, []);
 
@@ -44,6 +59,8 @@ export function useDb() {
       window.setTimeout(() => setToast(""), 2600);
     }
     (Object.keys(MODELS) as (keyof typeof MODELS)[]).forEach(key => {
+      // A table this backend doesn't have yet can't be saved to.
+      if (!MODELS[key]) return;
       diffAndSync(MODELS[key] as any, prev[key] as any[], next[key] as any[], failed => {
         setToast(`Warning: ${failed.length} change(s) to ${key} failed to save`);
       });

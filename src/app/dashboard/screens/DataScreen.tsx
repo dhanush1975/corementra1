@@ -8,6 +8,7 @@ const SCHEMA = [
   "booths(booth_id pk, name, starts_at, address, time_frame, expense, status)",
   "booth_entries(entry_id pk, booth_id fk, prospect_id fk, name, email, phone, analysis_json, saved_at)",
   "prospects(person_id pk, event_id fk, event_ids[], agent_id, name, email, phone, address, source, financial_need, stage, last_contact, notes, client_type[client|partner|both], client_since) — everyone, one row per person (same name + email = same person)",
+  "uploads(upload_id pk, file_name, description, count, uploaded_at, removed_at) — prospects.upload_id points here",
   "follow_ups(follow_up_id pk, prospect_id fk, agent_id, subject, type, due_at, status, note)",
   "sales(sale_id pk, client_id fk→prospects, product_id fk, premium, base_pct, contract_pct, agent_id, status[pending|paid])",
   "partner_income(partner_income_id pk, agent_id, partner, amount, note)",

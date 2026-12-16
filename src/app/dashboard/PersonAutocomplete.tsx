@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DInput } from "./ui";
-import { normName } from "./people";
+import { normName, personMatches } from "./people";
 import type { Prospect } from "./types";
 
 // A name box that drops down matching people (prospects and clients) as you
@@ -32,7 +32,7 @@ export function PersonAutocomplete({
   // name or email.
   const matches = q
     ? people
-        .filter(p => normName(p.name).includes(q) || (p.email || "").toLowerCase().includes(q))
+        .filter(p => personMatches(p, q))
         .sort((a, b) => Number(!normName(b.name).startsWith(q)) - Number(!normName(a.name).startsWith(q)) || a.name.localeCompare(b.name))
         .slice(0, 8)
     : [];

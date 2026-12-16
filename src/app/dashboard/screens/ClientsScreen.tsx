@@ -8,7 +8,7 @@ import { BoardCardHeader, BoardHint, BoardToggle, CardRow, KanbanBoard, MiniBadg
 import { DBtn } from "../ui";
 import { PersonPanel } from "../PersonPanel";
 import { DuplicatesModal, mergeEverywhere, useDuplicateCount } from "../DuplicatesModal";
-import { duplicateMessage, findDuplicate, mergePerson, normalizeForSave } from "../people";
+import { duplicateMessage, findDuplicate, mergePerson, normalizeForSave, personMatches } from "../people";
 import type { ClientType, Db, IncomeData, Prospect } from "../types";
 
 // Clients and partners are people (db.prospects) with clientType set —
@@ -110,7 +110,7 @@ export function ClientsScreen({
       </div>
 
       {view === "table" ? (
-        <RecordTable<Client> rows={rows} columns={columns} onEdit={setModal} onDelete={del} searchFn={(r, q) => (r.name + r.email + r.agent).toLowerCase().includes(q)} />
+        <RecordTable<Client> rows={rows} columns={columns} onEdit={setModal} onDelete={del} searchFn={(r, q) => personMatches(r, q)} />
       ) : (
         <KanbanBoard<Client, ClientType>
           columns={COLUMNS}
@@ -155,7 +155,18 @@ export function ClientsScreen({
 
       {showDupes && <DuplicatesModal db={db} commit={commit} income={income} setIncome={setIncome} onClose={() => setShowDupes(false)} />}
 
-      {modal && <RecordModal entityKey="clients" record={modal} db={db} agents={db.agents} onSave={save} onDelete={() => del(modal)} onClose={() => setModal(null)} />}
+      {modal && (
+        <RecordModal
+          entityKey="clients"
+          record={modal}
+          db={db}
+          agents={db.agents}
+          onSave={save}
+          onDelete={() => del(modal)}
+          onClose={() => setModal(null)}
+          onOpenExisting={p => { setModal(null); setSelected(p as Client); }}
+        />
+      )}
     </div>
   );
 }

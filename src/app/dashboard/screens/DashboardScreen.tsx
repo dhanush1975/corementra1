@@ -9,7 +9,7 @@ export function DashboardScreen({ db, income, goFollowUps }: { db: Db; income: I
   const totalCommission = income.sales.reduce((n, s) => n + saleWriting(s).writing, 0);
   const overdueCount = openFu.filter(f => dayDiff(f.dueDate) < 0).length;
 
-  const contactedPlus = db.prospects.filter(p => ["CONTACTED", "APPOINTMENT", "IN PROCESS", "CONVERTED"].includes(p.stage)).length;
+  const contactedPlus = db.prospects.filter(p => ["CALLED", "CONTACTED", "APPOINTMENT", "IN PROCESS", "CONVERTED"].includes(p.stage)).length;
   const apptPlus = db.prospects.filter(p => ["APPOINTMENT", "IN PROCESS", "CONVERTED"].includes(p.stage)).length;
   const funnel = [
     { label: "Prospects", count: db.prospects.length, rate: "—" },

@@ -259,6 +259,7 @@ async function saveBoothAnalysis(args: Record<string, unknown>) {
     phone,
     eventId: '',
     source: 'Booth',
+    sourceDetail: booth.name.slice(0, 200),
     need: NEEDS[0],
     agent: '',
     stage: 'NEW',

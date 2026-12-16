@@ -96,7 +96,7 @@ export function DuplicatesModal({
   };
 
   return (
-    <Modal title="Duplicates" subtitle="Records with the same name and email are the same person. Pick the one to keep and merge." onClose={onClose} wide>
+    <Modal title="Duplicates" subtitle="Records with the same name and email are the same person; same name or same phone are shown for you to check. Pick the one to keep and merge." onClose={onClose} wide>
       {groups.length === 0 ? (
         <p className="text-sm text-[#98a2b3] py-4">No duplicates found.</p>
       ) : (
@@ -107,7 +107,7 @@ export function DuplicatesModal({
               <div key={g.key} className="rounded-xl border border-[#eef0f3] p-4">
                 <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                   <span className="text-xs font-semibold text-[#475467]">
-                    {g.exact ? "Same name and email" : "Same name, different or missing email — check before merging"}
+                    {g.exact ? "Same name and email" : g.reason === "phone" ? "Same phone number — check before merging" : "Same name, different or missing email — check before merging"}
                   </span>
                   <div className="flex items-center gap-2">
                     <DBtn variant="ghost" onClick={() => setSkipped(s => new Set(s).add(g.key))}>{g.exact ? "Skip" : "Not the same person"}</DBtn>

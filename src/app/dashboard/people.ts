@@ -11,6 +11,32 @@ import type { ClientType, Db, LegacyClient, Prospect, Stage } from "./types";
 
 export const normName = (s?: string | null) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
 export const normEmail = (s?: string | null) => String(s || "").trim().toLowerCase();
+// Phone compared by its last 10 digits, so "+1 (480) 555-0101" and
+// "4805550101" match. Fewer than 7 digits is too short to compare.
+export const phoneKey = (s?: string | null) => {
+  const d = String(s || "").replace(/\D/g, "").slice(-10);
+  return d.length >= 7 ? d : "";
+};
+
+// Search text for a person: name, email, need, source, agent, and phone
+// digits — so a search for a name or any part of a phone number finds them.
+export function personMatches(p: Prospect, query: string) {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const text = [p.name, p.email, p.need, p.source, p.agent, p.phone].join(" ").toLowerCase();
+  if (text.includes(q)) return true;
+  const qd = q.replace(/\D/g, "");
+  return qd.length >= 3 && String(p.phone || "").replace(/\D/g, "").includes(qd);
+}
+
+// Records that look like the one being added or edited: the same name, or
+// the same phone number. Shown as "already in your records" in the form.
+export function findSimilar(people: Prospect[], rec: { id?: string; name?: string; phone?: string }) {
+  const n = normName(rec.name);
+  const ph = phoneKey(rec.phone);
+  if (!n && !ph) return [];
+  return people.filter(p => p.id !== rec.id && ((!!n && normName(p.name) === n) || (!!ph && phoneKey(p.phone) === ph)));
+}
 
 export function samePerson(a: { name?: string | null; email?: string | null }, b: { name?: string | null; email?: string | null }) {
   const ea = normEmail(a.email);
@@ -29,7 +55,7 @@ export const findDuplicate = (people: Prospect[], rec: Prospect) =>
 
 // ---- Merging ----------------------------------------------------------------
 
-const STAGE_RANK: Record<Stage, number> = { NEW: 0, CONTACTED: 1, APPOINTMENT: 2, "IN PROCESS": 3, CONVERTED: 5, "NOT INTERESTED": -1 };
+const STAGE_RANK: Record<Stage, number> = { NEW: 0, CALLED: 1, CONTACTED: 2, APPOINTMENT: 3, "IN PROCESS": 4, CONVERTED: 6, "NOT INTERESTED": -1 };
 const CLIENT_RANK: Record<string, number> = { "": 0, Client: 1, Partner: 1, Both: 2 };
 const blank = (v: unknown) => v === undefined || v === null || v === "" || v === "Not captured yet" || v === "Not decided yet";
 
@@ -73,7 +99,7 @@ export function remapDb(db: Db, idMap: Record<string, string>): Db {
 
 // ---- Duplicates ---------------------------------------------------------------
 
-export interface DuplicateGroup { key: string; people: Prospect[]; exact: boolean }
+export interface DuplicateGroup { key: string; people: Prospect[]; exact: boolean; reason?: "phone" }
 
 // Same name + email (exact) groups first, then "same name" groups where an
 // email is missing or differs — those are only suggestions to check.
@@ -98,7 +124,18 @@ export function findDuplicateGroups(people: Prospect[]): DuplicateGroup[] {
     .filter(([, l]) => l.length > 1 && l.some(p => !inExact.has(p.id)))
     .filter(([, l]) => new Set(l.map(p => normEmail(p.email))).size > 1 || l.some(p => !normEmail(p.email)))
     .map(([key, l]) => ({ key: "name|" + key, people: l, exact: false }));
-  return [...exact, ...loose];
+  // Same phone number but a different name or email (e.g. a public form
+  // filled in with another spelling).
+  const listed = new Set([...exact, ...loose].flatMap(g => g.people.map(p => p.id)));
+  const byPhone = new Map<string, Prospect[]>();
+  for (const p of people) {
+    const k = phoneKey(p.phone);
+    if (k) byPhone.set(k, [...(byPhone.get(k) || []), p]);
+  }
+  const phone = [...byPhone.entries()]
+    .filter(([, l]) => l.length > 1 && l.some(p => !listed.has(p.id)))
+    .map(([key, l]) => ({ key: "phone|" + key, people: l, exact: false, reason: "phone" as const }));
+  return [...exact, ...loose, ...phone];
 }
 
 // The record to keep by default: a client over a prospect, then the one

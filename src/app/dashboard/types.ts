@@ -1,4 +1,4 @@
-export type Stage = "NEW" | "CONTACTED" | "APPOINTMENT" | "IN PROCESS" | "CONVERTED" | "NOT INTERESTED";
+export type Stage = "NEW" | "CALLED" | "CONTACTED" | "APPOINTMENT" | "IN PROCESS" | "CONVERTED" | "NOT INTERESTED";
 export type ClientType = "Client" | "Partner" | "Both";
 export type ProspectKind = "Not decided yet" | "Prospect" | "Client";
 
@@ -64,6 +64,12 @@ export interface Prospect {
   address?: string;
   // Events registered for after the first one (eventId). See eventsOf().
   eventIds?: string[];
+  // Where they came from, in words (booth name, uploaded list description).
+  sourceDetail?: string;
+  // The upload (UploadBatch id) this person came from.
+  uploadId?: string;
+  // Set by the database when the record was created.
+  createdAt?: string;
 }
 
 // A row of the old, separate Clients table. Clients are now people
@@ -81,6 +87,16 @@ export interface LegacyClient {
   since: string;
   prospectId?: string;
   birthday?: string;
+}
+
+// One spreadsheet upload (Upload screen history).
+export interface UploadBatch {
+  id: string;
+  fileName: string;
+  description?: string;
+  count: number;
+  uploadedAt: string;
+  removedAt?: string;
 }
 
 export interface Purchase {
@@ -164,6 +180,7 @@ export interface Db {
   booths: BoothRecord[];
   // Everyone: prospects and clients alike (see people.ts).
   prospects: Prospect[];
+  uploads: UploadBatch[];
   purchases: Purchase[];
   followUps: FollowUp[];
   feedback: Feedback[];
@@ -185,6 +202,7 @@ export type ScreenId =
   | "calendar"
   | "clients"
   | "applications"
+  | "upload"
   | "products"
   | "income"
   | "agents"

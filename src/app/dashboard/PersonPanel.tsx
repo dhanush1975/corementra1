@@ -114,7 +114,7 @@ export function PersonPanel({
                 <Line label="Email">{person.email}</Line>
                 <Line label="Phone">{person.phone}</Line>
                 {person.address && <Line label="Address">{person.address}</Line>}
-                <Line label="Source">{person.source}</Line>
+                <Line label="Source">{[person.source, person.sourceDetail].filter(Boolean).join(" — ")}</Line>
                 <Line label="Need">{person.need}</Line>
                 <Line label="Agent">{person.agent}</Line>
                 <Line label="Last contact">{shortDate(person.lastContact)}</Line>

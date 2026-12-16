@@ -30,7 +30,9 @@ export function diffAndSync<T extends { id: string }>(
 ) {
   const prevMap = new Map(prevList.map(r => [r.id, r]));
   const nextMap = new Map(nextList.map(r => [r.id, r]));
-  const ops: Promise<any>[] = [];
+  // Queued, not fired at once: a big upload or a restore would otherwise
+  // send thousands of requests together and some would be throttled.
+  const ops: (() => Promise<any>)[] = [];
 
   // The generated client resolves (doesn't throw) on a GraphQL validation
   // error — it just returns { data: null, errors: [...] } — so without this,
@@ -43,19 +45,41 @@ export function diffAndSync<T extends { id: string }>(
 
   for (const [id, rec] of nextMap) {
     const prevRec = prevMap.get(id);
-    if (!prevRec) ops.push(guarded(model.create(rec)));
-    else if (JSON.stringify(prevRec) !== JSON.stringify(rec)) ops.push(guarded(model.update(rec)));
+    if (!prevRec) ops.push(() => guarded(model.create(rec)));
+    else if (JSON.stringify(prevRec) !== JSON.stringify(rec)) ops.push(() => guarded(model.update(rec)));
   }
   for (const id of prevMap.keys()) {
-    if (!nextMap.has(id)) ops.push(guarded(model.delete({ id })));
+    if (!nextMap.has(id)) ops.push(() => guarded(model.delete({ id })));
   }
 
   if (!ops.length) return;
-  Promise.allSettled(ops).then(results => {
+  runLimited(ops, SYNC_CONCURRENCY).then(results => {
     const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
     if (failed.length) {
       failed.forEach(f => console.error("Sync failed:", f.reason));
       onError?.(failed);
     }
   });
+}
+
+// At most this many writes in flight at once per table.
+const SYNC_CONCURRENCY = 8;
+
+// Runs the tasks with at most `limit` running at a time; resolves like
+// Promise.allSettled, in the tasks' order.
+export async function runLimited<T>(tasks: (() => Promise<T>)[], limit: number): Promise<PromiseSettledResult<T>[]> {
+  const results: PromiseSettledResult<T>[] = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      try {
+        results[i] = { status: "fulfilled", value: await tasks[i]() };
+      } catch (reason) {
+        results[i] = { status: "rejected", reason };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
 }
