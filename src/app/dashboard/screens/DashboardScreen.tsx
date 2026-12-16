@@ -1,7 +1,8 @@
-import { dayDiff, money, pct, saleWriting, shortTime } from "../data";
-import { eventsOf } from "../people";
-import { DBtn, DCard, KpiCard } from "../ui";
-import type { Db, IncomeData } from "../types";
+import { useState } from "react";
+import { dayDiff, money, pct, saleWriting, shortDate, shortTime, STAGE_TITLES } from "../data";
+import { eventsOf, personMatches } from "../people";
+import { DBtn, DCard, DInput, KpiCard } from "../ui";
+import type { Db, IncomeData, Prospect } from "../types";
 
 export function DashboardScreen({ db, income, goFollowUps }: { db: Db; income: IncomeData; goFollowUps: () => void }) {
   const openFu = db.followUps.filter(f => f.status === "Open");
@@ -37,6 +38,8 @@ export function DashboardScreen({ db, income, goFollowUps }: { db: Db; income: I
         <h1 className="text-[28px] font-black mt-0.5">Good day — here is the business</h1>
         <p className="text-sm text-[#667085] mt-1">Every number below is computed from the records in this workspace.</p>
       </div>
+
+      <FindPerson db={db} />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <KpiCard label="Events" value={String(db.events.length)} note={db.events.filter(e => e.status === "Completed").length + " completed"} />
@@ -123,5 +126,59 @@ export function DashboardScreen({ db, income, goFollowUps }: { db: Db; income: I
         </DCard>
       </div>
     </div>
+  );
+}
+
+// ---- Find a person --------------------------------------------------------
+
+// Search everyone by name, phone or email and see which section each
+// person is in, e.g. "Sunil (Follow-Ups, Pipeline · Appointment)".
+function FindPerson({ db }: { db: Db }) {
+  const [query, setQuery] = useState("");
+  const q = query.trim();
+  const results = q.length < 2 ? [] : db.prospects
+    .filter(p => personMatches(p, q))
+    .sort((a, b) => Number(!a.name.toLowerCase().startsWith(q.toLowerCase())) - Number(!b.name.toLowerCase().startsWith(q.toLowerCase())) || a.name.localeCompare(b.name))
+    .slice(0, 10);
+
+  // Every section this person shows up in.
+  const sectionsOf = (p: Prospect) => {
+    const out: string[] = [];
+    const fu = db.followUps
+      .filter(f => f.prospectId === p.id && f.status === "Open")
+      .sort((a, b) => (a.dueDate || "").localeCompare(b.dueDate || ""))[0];
+    if (fu) out.push(`Follow-Ups · ${fu.type}${fu.dueDate ? " " + shortDate(fu.dueDate) : ""}`);
+    if (p.clientType) out.push(`Clients · ${p.clientType}`);
+    out.push(`Pipeline · ${STAGE_TITLES[p.stage] || p.stage}`);
+    return out;
+  };
+
+  return (
+    <DCard className="p-5">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h4 className="text-base font-bold">Find a person</h4>
+        <span className="text-xs text-[#98a2b3]">Name, phone or email</span>
+      </div>
+      <DInput
+        className="mt-3"
+        value={query}
+        onChange={e => setQuery(e.target.value)}
+        placeholder="Start typing a name or phone…"
+      />
+      {q.length >= 2 && (
+        <div className="mt-3 flex flex-col gap-1">
+          {results.length === 0 && <p className="text-sm text-[#98a2b3] px-1">No one matches "{q}".</p>}
+          {results.map(p => (
+            <div key={p.id} className="px-3 py-2 rounded-lg bg-[#fafbfc]">
+              <div className="text-sm">
+                <span className="font-medium">{p.name}</span>{" "}
+                <span className="text-[#667085]">({sectionsOf(p).join(", ")})</span>
+              </div>
+              <div className="text-xs text-[#98a2b3]">{[p.phone, p.email].filter(Boolean).join(" · ") || "No contact details"}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </DCard>
   );
 }
