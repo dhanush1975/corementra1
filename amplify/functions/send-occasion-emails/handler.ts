@@ -125,7 +125,7 @@ export const handler = async () => {
   };
 
   // Everyone is a Prospect row now; clientType marks clients/partners.
-  type Person = { id: string; name: string; email?: string | null; birthday?: string | null; since?: string | null; clientType?: string | null; type?: string | null; prospectId?: string | null };
+  type Person = { id: string; name: string; email?: string | null; emailOptOut?: boolean | null; birthday?: string | null; since?: string | null; clientType?: string | null; type?: string | null; prospectId?: string | null };
   const norm = (p: Person) => `${String(p.name || '').trim().replace(/\s+/g, ' ').toLowerCase()}|${String(p.email || '').trim().toLowerCase()}`;
   const prospects = await listAll(client.models.Prospect as any) as Person[];
   // Old rows stay in the Client table as a backup after being combined.
@@ -144,7 +144,8 @@ export const handler = async () => {
     if (!match.birthday) match.birthday = c.birthday;
     if (!match.email) match.email = c.email;
   }
-  const people = [...prospects, ...legacy];
+  // Anyone who asked to stop getting emails is left out.
+  const people = [...prospects, ...legacy].filter(p => !p.emailOptOut);
 
   if (birthdayTemplate) {
     for (const c of people) {

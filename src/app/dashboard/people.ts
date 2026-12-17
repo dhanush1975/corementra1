@@ -81,6 +81,7 @@ export function mergePerson(keep: Prospect, others: Prospect[]): Prospect {
     out.kind = "Client";
     out.since = all.map(p => p.since).filter(Boolean).sort()[0] || out.since;
   }
+  if (all.some(p => p.emailOptOut)) out.emailOptOut = true;
   out.lastContact = all.map(p => p.lastContact).filter(Boolean).sort().pop() || out.lastContact;
   if (out.stage !== keep.stage) out.completedAt = all.find(p => p.stage === out.stage)?.completedAt;
   return out as Prospect;

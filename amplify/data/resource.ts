@@ -5,6 +5,7 @@ import { blogApi } from '../functions/blog/api-resource';
 import { blogWriter } from '../functions/blog/writer-resource';
 import { blogCron } from '../functions/blog/cron-resource';
 import { applications } from '../functions/applications/resource';
+import { sendBulkEmail } from '../functions/send-bulk-email/resource';
 
 /**
  * CRM dashboard schema. Mirrors src/app/dashboard/types.ts exactly.
@@ -100,6 +101,9 @@ const schema = a.schema({
     // The spreadsheet upload this person came from (UploadBatch id), so an
     // upload made by mistake can be undone from the Upload screen.
     uploadId: a.string(),
+    // Asked not to get emails: skipped by the template sends and the
+    // birthday/anniversary emails.
+    emailOptOut: a.boolean(),
   }).authorization(allow => [allow.authenticated()]),
 
   // One spreadsheet upload on the Upload screen: its history entry.
@@ -226,11 +230,13 @@ const schema = a.schema({
     levels: a.integer().array(),
   }).authorization(allow => [allow.authenticated()]),
 
-  // One row per occasion ("Birthday" / "Anniversary") — a single reusable
-  // template, not per-milestone-year. {{name}} and {{years}} in body get
-  // substituted by the sending function before it goes out.
+  // "Birthday" / "Anniversary": one row each, sent automatically by the
+  // daily function while active. "Custom": any number of templates with a
+  // name, sent by hand from the Automation screen. {{name}} and {{years}}
+  // get substituted by the sending function before it goes out.
   EmailTemplate: a.model({
     occasion: a.string().required(),
+    name: a.string(),
     subject: a.string(),
     body: a.string(),
     flyerKey: a.string(),
@@ -247,7 +253,24 @@ const schema = a.schema({
     sentAt: a.string(),
     status: a.string(),
     errorMessage: a.string(),
+    // Set for emails sent by hand: which template, and which send.
+    templateId: a.string(),
+    batchId: a.string(),
   }).authorization(allow => [allow.authenticated()]),
+
+  SendResult: a.customType({
+    sent: a.integer().required(),
+    failed: a.integer().required(),
+    skipped: a.integer().required(),
+  }),
+
+  // Signed-in dashboard only: email one saved template to up to 25 people
+  // (Prospect ids). The dashboard sends a big list in several calls.
+  sendTemplateEmail: a.mutation()
+    .arguments({ templateId: a.string().required(), recipientIds: a.string().array().required(), batchId: a.string().required() })
+    .returns(a.ref('SendResult'))
+    .authorization(allow => [allow.authenticated()])
+    .handler(a.handler.function(sendBulkEmail)),
 
   // The public surface for events: look up one event's name/status, and
   // submit a registration for it. (The blog's public reads are further
@@ -524,6 +547,7 @@ const schema = a.schema({
   allow.resource(sendOccasionEmails).to(['query', 'mutate']),
   allow.resource(publicRsvp).to(['query', 'mutate']),
   allow.resource(applications).to(['query', 'mutate']),
+  allow.resource(sendBulkEmail).to(['query', 'mutate']),
   allow.resource(blogApi).to(['query', 'mutate']),
   allow.resource(blogWriter).to(['query', 'mutate']),
   allow.resource(blogCron).to(['query', 'mutate']),

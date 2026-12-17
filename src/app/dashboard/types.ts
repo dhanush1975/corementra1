@@ -68,6 +68,8 @@ export interface Prospect {
   sourceDetail?: string;
   // The upload (UploadBatch id) this person came from.
   uploadId?: string;
+  // Asked not to get emails (template sends and birthday emails skip them).
+  emailOptOut?: boolean;
   // Set by the database when the record was created.
   createdAt?: string;
 }

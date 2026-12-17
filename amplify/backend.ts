@@ -12,6 +12,7 @@ import { blogApi } from './functions/blog/api-resource';
 import { blogWriter } from './functions/blog/writer-resource';
 import { blogCron } from './functions/blog/cron-resource';
 import { applications } from './functions/applications/resource';
+import { sendBulkEmail } from './functions/send-bulk-email/resource';
 
 const backend = defineBackend({
   auth,
@@ -23,6 +24,7 @@ const backend = defineBackend({
   blogWriter,
   blogCron,
   applications,
+  sendBulkEmail,
 });
 
 // Single-user dashboard: block public self-registration at the Cognito
@@ -44,6 +46,19 @@ backend.sendOccasionEmails.resources.lambda.addToRolePolicy(
   new PolicyStatement({
     actions: ['ses:SendEmail', 'ses:SendRawEmail'],
     resources: [`arn:aws:ses:${senderStack.region}:${senderStack.account}:identity/corementra.com`],
+    conditions: { StringEquals: { 'ses:FromAddress': 'contact@corementra.com' } },
+  }),
+);
+
+// Emails sent by hand from the Automation screen: same flyer bucket (read
+// only, flyers/ only) and the same one From address.
+const bulkFn = backend.sendBulkEmail.resources.lambda;
+backend.sendBulkEmail.addEnvironment('FLYER_BUCKET_NAME', backend.storage.resources.bucket.bucketName);
+backend.storage.resources.bucket.grantRead(bulkFn, 'flyers/*');
+bulkFn.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+    resources: [`arn:aws:ses:${Stack.of(bulkFn).region}:${Stack.of(bulkFn).account}:identity/corementra.com`],
     conditions: { StringEquals: { 'ses:FromAddress': 'contact@corementra.com' } },
   }),
 );

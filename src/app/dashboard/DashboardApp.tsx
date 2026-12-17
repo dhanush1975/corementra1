@@ -248,7 +248,7 @@ export function DashboardApp() {
           {screen === "products" && <ProductsScreen products={products} setProducts={updateProducts} />}
           {screen === "income" && <IncomeScreen db={db} products={products} income={income} setIncome={updateIncome} />}
           {screen === "agents" && <AgentsScreen db={db} income={income} commit={commit} />}
-          {screen === "automation" && <EmailAutomationScreen />}
+          {screen === "automation" && <EmailAutomationScreen db={db} commit={commit} />}
           {screen === "blog" && <BlogScreen />}
           {screen === "data" && <DataScreen db={db} income={income} commit={commit} resetSeed={() => resetSeed(seedIncomeSample)} resetEmpty={() => resetEmpty(clearIncome)} remapSales={remapSales} />}
         </div>
