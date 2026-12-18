@@ -5,7 +5,34 @@
 
 export type YesNo = "" | "Yes" | "No";
 
-export const VISA_STATUSES = ["H1B", "H4", "L1", "L2", "F1", "Green Card", "Citizen", "Other"];
+// Visa type drop-down. Values already saved (H1B, H4, L1, L2, F1, Green
+// Card, Citizen, Other) are kept as they are so old answers still match.
+export const VISA_TYPES: { value: string; label: string }[] = [
+  { value: "H1B", label: "H-1B" },
+  { value: "H4", label: "H-4" },
+  { value: "H4 EAD", label: "H-4 EAD" },
+  { value: "L1", label: "L-1" },
+  { value: "L2", label: "L-2" },
+  { value: "F1", label: "F-1 (student)" },
+  { value: "F1 OPT", label: "F-1 OPT / STEM OPT" },
+  { value: "O1", label: "O-1" },
+  { value: "TN", label: "TN" },
+  { value: "E2", label: "E-2" },
+  { value: "E3", label: "E-3" },
+  { value: "B1/B2", label: "B-1/B-2 (visitor)" },
+  { value: "Green Card", label: "Green Card (permanent resident)" },
+  { value: "Citizen", label: "US Citizen" },
+  { value: "Other", label: "Other" },
+];
+
+// Suggestions for "Country of citizenship" (any text is still accepted).
+export const COUNTRIES = [
+  "India", "United States", "Canada", "Mexico", "China", "Philippines", "Pakistan", "Bangladesh", "Nepal", "Sri Lanka",
+  "Vietnam", "South Korea", "Japan", "Taiwan", "Brazil", "Colombia", "Nigeria", "Kenya", "Ghana", "Ethiopia",
+  "United Kingdom", "Ireland", "Germany", "France", "Italy", "Spain", "Netherlands", "Russia", "Ukraine", "Poland",
+  "Turkey", "Iran", "Israel", "Egypt", "Saudi Arabia", "United Arab Emirates", "Australia", "New Zealand", "Singapore",
+  "Malaysia", "Indonesia", "Thailand", "South Africa", "Argentina", "Peru", "Venezuela", "Jamaica", "Haiti",
+];
 
 export interface Person {
   fullName: string;
@@ -19,6 +46,8 @@ export interface Person {
   employer: string;
   employedSince: string;
   visaStatus: string;
+  dateOfEntry: string;
+  citizenship: string;
   countryOfBirth: string;
   existingInsurance: YesNo;
   existingPolicies: string;
@@ -87,7 +116,7 @@ export const blankBeneficiary = (): Beneficiary => ({ id: newId(), fullName: "",
 const blankApplicant = (): Applicant => ({
   person: {
     fullName: "", dob: "", license: "", phone: "", address: "", email: "", ssn: "", profession: "",
-    employer: "", employedSince: "", visaStatus: "", countryOfBirth: "", existingInsurance: "",
+    employer: "", employedSince: "", visaStatus: "", dateOfEntry: "", citizenship: "", countryOfBirth: "", existingInsurance: "",
     existingPolicies: "", existingFaceValue: "",
   },
   beneficiaries: [blankBeneficiary()],

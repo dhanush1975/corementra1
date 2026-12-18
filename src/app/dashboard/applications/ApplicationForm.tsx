@@ -3,7 +3,7 @@ import { DBtn, DCard, DInput, DSelect, DTextarea, Field } from "../ui";
 import { PersonAutocomplete } from "../PersonAutocomplete";
 import type { Prospect } from "../types";
 import {
-  DOC_SLOTS, VISA_STATUSES, blankBeneficiary,
+  COUNTRIES, DOC_SLOTS, VISA_TYPES, blankBeneficiary,
   type Applicant, type Beneficiary, type DocKey, type DocRef, type Questionnaire, type YesNo,
 } from "./questionnaire";
 
@@ -139,11 +139,17 @@ function ApplicantForm({
           <Field label="Profession">{txt("profession")}</Field>
           <Field label="Company you work for">{txt("employer")}</Field>
           <Field label="Working with this company since">{txt("employedSince", "date")}</Field>
-          <Field label="Visa or immigrant status">
+          <Field label="Visa type">
             <DSelect value={p.visaStatus} onChange={e => setP({ visaStatus: e.target.value })}>
               <option value="">Select…</option>
-              {VISA_STATUSES.map(v => <option key={v}>{v}</option>)}
+              {VISA_TYPES.map(v => <option key={v.value} value={v.value}>{v.label}</option>)}
+              {p.visaStatus && !VISA_TYPES.some(v => v.value === p.visaStatus) && <option value={p.visaStatus}>{p.visaStatus}</option>}
             </DSelect>
+          </Field>
+          <Field label="Date of entry into the US">{txt("dateOfEntry", "date")}</Field>
+          <Field label="Country of citizenship">
+            {txt("citizenship", "text", { list: `countries-${who}`, autoComplete: "off", placeholder: "e.g. India" })}
+            <datalist id={`countries-${who}`}>{COUNTRIES.map(c => <option key={c} value={c} />)}</datalist>
           </Field>
           <Field label="Country of birth">{txt("countryOfBirth")}</Field>
           <Field label="Any existing life insurance outside of work?">
